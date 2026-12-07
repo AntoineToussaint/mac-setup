@@ -2,6 +2,7 @@
 # ~/mac-setup/setup.sh — macOS developer setup (Apple Silicon)
 # Review before running. Re-runnable (idempotent).
 #
+#   Install only workshop containers: MAC_SETUP_CONTAINER_PROFILE=colima bash setup.sh --containers-only
 #   Setup + update everything:  bash ~/mac-setup/setup.sh
 #   User-space updates, no sudo: bash ~/mac-setup/setup.sh --user-only
 #   Managed Mac, shell and Brewfile apps: bash ~/mac-setup/setup.sh --managed
@@ -42,6 +43,19 @@ export HOMEBREW_NO_ENV_HINTS=1   # quiet Homebrew's hint chatter (errors still s
 export HOMEBREW_DOWNLOAD_CONCURRENCY=1
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-.}")" && pwd)"
+case ${MAC_SETUP_CONTAINER_PROFILE:-orbstack} in
+  colima) bundle_file="$DIR/Brewfile.colima" ;;
+  orbstack) bundle_file="$DIR/Brewfile" ;;
+  *) echo "Choose colima or orbstack for MAC_SETUP_CONTAINER_PROFILE" >&2; exit 2 ;;
+esac
+
+if [[ $# == 1 && $1 == --containers-only ]]; then
+  case ${MAC_SETUP_CONTAINER_PROFILE:-orbstack} in
+    colima) exec brew install colima docker ;;
+    orbstack) exec brew install --cask orbstack ;;
+  esac
+fi
+
 DOTS="$DIR/dotfiles"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 
@@ -111,7 +125,7 @@ if [ "$MANAGED" -eq 1 ]; then
     exit 1
   fi
   xcode-select -p >/dev/null || { echo "Install Xcode Command Line Tools through IT first." >&2; exit 1; }
-  managed_brewfile="${MAC_SETUP_MANAGED_BREWFILE:-$DIR/Brewfile}"
+  managed_brewfile="${MAC_SETUP_MANAGED_BREWFILE:-$bundle_file}"
   managed_apps="${MAC_SETUP_MANAGED_APPS:-$DIR/managed-apps.tsv}"
   managed_skip="$HOME/.config/mac-setup/managed-skip.txt"
   for file in "$managed_brewfile" "$managed_apps"; do
@@ -360,14 +374,14 @@ done < <(awk -F'"' '/^(brew|cask) "[^"]+\/[^"]+\/[^"]+"/ {
 # installed by hand and macOS blocks the chgrp Homebrew runs when adopting it.
 # Record it, carry on, and let doctor.sh be the gate.
 BREW_BUNDLE_FAILED=0
-brew bundle --file="$DIR/Brewfile" || {
+brew bundle --file="$bundle_file" || {
   BREW_BUNDLE_FAILED=1
   log "brew bundle had failures — continuing; doctor.sh reports what is missing"
 }
 log "Upgrading Homebrew packages"
 brew upgrade --yes || log "brew upgrade had failures — continuing; doctor.sh reports what is outdated"
 brew cleanup || log "brew cleanup failed — disk space only, continuing"
-# To remove anything not in the Brewfile:  brew bundle cleanup --file="$DIR/Brewfile"
+# To remove anything not in the Brewfile:  brew bundle cleanup --file="$bundle_file"
 
 # 2) Dotfiles (symlinked so future edits in ~/mac-setup take effect) ---------
 log "Linking dotfiles"

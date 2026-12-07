@@ -107,7 +107,12 @@ brew "AntoineToussaint/lazybox/lazybox"  # reactive GitHub inbox + coding-agent 
                           # which is why zshenv pins OBIN_REGISTRY to a stable clone.
 
 # ---------- Dev environment ----------
-cask "orbstack"     # Docker / Linux VMs (light Docker Desktop replacement)
+if @mac_setup_colima
+  brew "colima"
+  brew "docker"
+else
+  cask "orbstack"
+end
 brew "lazydocker"   # Docker/container TUI (like lazygit, for containers)
 brew "dive"         # inspect Docker image layers & contents
 brew "mise"         # runtime/version manager (node, python, go, rust)
