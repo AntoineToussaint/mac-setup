@@ -1,0 +1,7 @@
+# Workbrew owns some completion directories. Let zsh exclude entries that
+# fail its ownership check without prompting on each terminal launch.
+typeset -U path PATH
+path+=("$HOME/.local/bin")
+_mac_setup_compinit_options=(-i)
+source "${${(%):-%x}:A:h}/zshrc"
+unset _mac_setup_compinit_options
