@@ -8,6 +8,12 @@
 set -uo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+case ${MAC_SETUP_CONTAINER_PROFILE:-orbstack} in
+  colima) bundle_file="$DIR/Brewfile.colima" ;;
+  orbstack) bundle_file="$DIR/Brewfile" ;;
+  *) echo "Choose colima or orbstack for MAC_SETUP_CONTAINER_PROFILE" >&2; exit 2 ;;
+esac
+
 DOTS="$DIR/dotfiles"
 
 PASS=0; WARN=0; FAIL=0
@@ -179,7 +185,7 @@ if command -v cloudflared >/dev/null 2>&1; then
     warn "no devtunnel hostnames yet — 'devtunnel up <host> <port>'"
   fi
 else
-  bad "cloudflared missing — brew bundle --file=$DIR/Brewfile"
+  bad "cloudflared missing — brew bundle --file=$bundle_file"
 fi
 
 # Tailscale is the no-domain path to a stable public URL (devtunnel funnel).
@@ -219,7 +225,7 @@ if [ -x /Applications/Tailscale.app/Contents/MacOS/Tailscale ]; then
     *) warn "Tailscale not connected (state: $TS_STATE) — open the app and log in" ;;
   esac
 else
-  warn "Tailscale.app missing — brew bundle --file=$DIR/Brewfile (needed for 'devtunnel funnel')"
+  warn "Tailscale.app missing — brew bundle --file=$bundle_file (needed for 'devtunnel funnel')"
 fi
 
 # ---------- Packages & runtimes ----------------------------------------------
@@ -228,14 +234,14 @@ section "Homebrew"
 # fails on merely-OUTDATED packages as well as missing ones, which made a normal
 # machine report a hard failure a day after setup — casks like ChatGPT ship
 # updates constantly. --no-upgrade asks only "is anything actually missing".
-if brew bundle check --file="$DIR/Brewfile" --no-upgrade >/dev/null 2>&1; then
-  if brew bundle check --file="$DIR/Brewfile" >/dev/null 2>&1; then
+if brew bundle check --file="$bundle_file" --no-upgrade >/dev/null 2>&1; then
+  if brew bundle check --file="$bundle_file" >/dev/null 2>&1; then
     ok "everything in Brewfile installed and current"
   else
     warn "Brewfile packages installed but some are outdated — brew upgrade"
   fi
 else
-  bad "packages in Brewfile are MISSING — brew bundle install --file=$DIR/Brewfile"
+  bad "packages in Brewfile are MISSING — brew bundle install --file=$bundle_file"
 fi
 
 section "GNU gap fillers (macOS ships no timeout/tac/shuf/nproc/numfmt)"

@@ -1,0 +1,2 @@
+@mac_setup_colima = true
+instance_eval(File.read(File.join(__dir__, "Brewfile")), File.join(__dir__, "Brewfile"))

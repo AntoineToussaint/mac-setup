@@ -58,6 +58,18 @@ Customize the managed run with any of these optional settings:
 
 Run `bash preflight.sh` for the local diagnostic report.
 
+## Choose where Docker runs
+
+Both container profiles let you use the `docker` command. The `colima` profile installs the Docker CLI
+and Colima. Colima starts a Linux VM that runs Docker Engine. The default `orbstack` profile installs
+OrbStack, which provides its own Docker environment. This selection only changes the container packages.
+
+To use Colima, run `export MAC_SETUP_CONTAINER_PROFILE=colima` before running setup or doctor.
+This selects the Colima VM and Docker CLI in the Brewfile. Put the export in your shell environment to keep
+the selection across terminals. With the variable unset, setup uses OrbStack.
+
+To install just the container tools on an existing Mac, run `MAC_SETUP_CONTAINER_PROFILE=colima bash setup.sh --containers-only`.
+
 ## Setup / Usage
 
 ```bash
