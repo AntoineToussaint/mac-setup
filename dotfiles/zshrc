@@ -15,7 +15,7 @@ TIMEFMT=$'\n%J  %U user %S system %P cpu %E total'
 # ---------- Completions ----------
 [[ -d "$HOME/.config/zsh/completions" ]] &&
   fpath=("$HOME/.config/zsh/completions" $fpath)
-autoload -Uz compinit && compinit
+autoload -Uz compinit && compinit "${_mac_setup_compinit_options[@]}"
 # Google Cloud SDK is a cask, so its completion isn't in brew's site-functions
 # (unlike the awscli formula). It ships a sourced .inc instead of an autoload file.
 _gcloud_inc="$HOMEBREW_PREFIX/share/google-cloud-sdk/completion.zsh.inc"
@@ -100,4 +100,4 @@ unset _antidote_zsh
 # into this repo, so that shipped everywhere. $HOME, and only if the dir exists.
 [[ -d "$HOME/.zsh/completions" ]] &&
   fpath=("$HOME/.zsh/completions" $fpath)
-autoload -Uz compinit && compinit
+autoload -Uz compinit && compinit "${_mac_setup_compinit_options[@]}"

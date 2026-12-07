@@ -62,7 +62,13 @@ fi
 command -v git >/dev/null 2>&1 || die "git still not available after installing the Command Line Tools."
 
 # 2) Homebrew -----------------------------------------------------------------
-if [ -x /opt/homebrew/bin/brew ]; then
+managed=0
+for arg in "$@"; do
+  case "$arg" in --managed) managed=1 ;; esac
+done
+if [ "$managed" -eq 1 ]; then
+  command -v brew >/dev/null || [ -x /opt/workbrew/bin/brew ] || die "Managed setup needs an IT-provided brew."
+elif [ -x /opt/homebrew/bin/brew ]; then
   log "Homebrew already installed"
 else
   log "Installing Homebrew (will prompt for sudo)"
@@ -77,8 +83,10 @@ fi
 # Put brew on PATH for THIS process — setup.sh calls it immediately. Persistent
 # PATH is not our job: setup.sh symlinks dotfiles/zprofile, which runs the same
 # `brew shellenv` in every future login shell.
-[ -x /opt/homebrew/bin/brew ] || die "Homebrew install did not produce /opt/homebrew/bin/brew."
-eval "$(/opt/homebrew/bin/brew shellenv)"
+if [ "$managed" -eq 0 ]; then
+  [ -x /opt/homebrew/bin/brew ] || die "Homebrew install did not produce /opt/homebrew/bin/brew."
+  eval "$(/opt/homebrew/bin/brew shellenv)"
+fi
 
 # 3) Get the repo -------------------------------------------------------------
 # Anything that talks to the network runs with GIT_CONFIG_GLOBAL=/dev/null, which
@@ -87,7 +95,9 @@ eval "$(/opt/homebrew/bin/brew shellenv)"
 # installed git silently rewrites the HTTPS remote below to SSH — which fails on a
 # machine with no key, exactly the machine this script exists to set up. Purely
 # local git commands are left alone.
-git_net() { GIT_CONFIG_GLOBAL=/dev/null git "$@"; }
+git_net() {
+  if [ "$managed" -eq 1 ]; then git "$@"; else GIT_CONFIG_GLOBAL=/dev/null git "$@"; fi
+}
 
 if [ -d "$DEST/.git" ]; then
   log "Updating existing clone at $DEST"

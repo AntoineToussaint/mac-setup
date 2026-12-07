@@ -33,6 +33,31 @@ bash ~/mac-setup/setup.sh
 `MAC_SETUP_DIR` clones somewhere other than `~/mac-setup`; `MAC_SETUP_REF`
 checks out a branch other than `main`.
 
+## Managed Macs
+
+Run `bash setup.sh --managed` to install the interactive Zsh tools and the apps
+and developer utilities listed in the Brewfile through Workbrew. The setup
+links the repository's interactive shell, shortcuts, Starship prompt, and
+Ghostty configuration where those files are absent. Existing configuration
+files take precedence. Open a new terminal to load the shell configuration.
+
+This opt-in mode uses the existing enterprise login environment and leaves
+system settings, Git identity and package approvals with their existing owners.
+For Ghostty, Raycast and Slack it uses the signed app from the Workbrew-fetched
+disk image in `~/Applications`. Existing app bundles take precedence. These
+per-user copies use the application's update mechanism. Other casks use the
+Workbrew installer, which reports packages that need IT deployment.
+Customize the managed run with any of these optional settings:
+
+- `MAC_SETUP_MANAGED_BREWFILE` points to an alternative package and app catalog.
+- `MAC_SETUP_MANAGED_APPS` points to a tab-separated file in the format of
+  `managed-apps.tsv`. Each row names a cask and the top-level signed app bundle
+  on its DMG. An empty file sends every cask through the normal Workbrew installer.
+- `~/.config/mac-setup/managed-skip.txt` lists individual catalog entries to
+  skip on this Mac, one exact token per line.
+
+Run `bash preflight.sh` for the local diagnostic report.
+
 ## Setup / Usage
 
 ```bash

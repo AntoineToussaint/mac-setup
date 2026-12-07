@@ -4,6 +4,7 @@
 #
 #   Setup + update everything:  bash ~/mac-setup/setup.sh
 #   User-space updates, no sudo: bash ~/mac-setup/setup.sh --user-only
+#   Managed Mac, shell and Brewfile apps: bash ~/mac-setup/setup.sh --managed
 #   Skip security hardening:    bash ~/mac-setup/setup.sh --no-security
 #   Install everything, no prompts (CI/unattended):  bash ~/mac-setup/setup.sh --yes
 #   Re-choose language toolchains:  bash ~/mac-setup/setup.sh --reconfigure
@@ -48,21 +49,29 @@ SECURITY=1
 USER_ONLY=0
 ASSUME_YES=0
 RECONFIGURE=0
+MANAGED=0
 for arg in "$@"; do
   case "$arg" in
+    --managed) MANAGED=1 ;;
     --user-only) USER_ONLY=1 ;;
     --no-security) SECURITY=0 ;;
     -y|--yes) ASSUME_YES=1 ;;
     --reconfigure) RECONFIGURE=1 ;;   # re-prompt for toolchains, ignoring saved choices
     -h|--help)
       awk 'NR>1 { if (/^#/) { sub(/^# ?/,""); print } else exit }' "${BASH_SOURCE[0]}"; exit 0 ;;
-    *) echo "Unknown option: $arg (use --user-only, --no-security, --yes, --reconfigure, or --help)" >&2; exit 1 ;;
+    *) echo "Unknown option: $arg (use --managed, --user-only, --no-security, --yes, --reconfigure, or --help)" >&2; exit 1 ;;
   esac
 done
 
 log()  { printf "\n\033[1;34m==> %s\033[0m\n" "$*"; }
 link() { # link SRC -> DEST, backing up any existing real file
   local src="$1" dest="$2"
+  if [ "$MANAGED" -eq 1 ] && { [ -e "$dest" ] || [ -L "$dest" ]; }; then
+    if [ ! -L "$dest" ] || [ "$(readlink "$dest")" != "$src" ]; then
+      echo "Keeping existing $dest (mac-setup configuration: $src)"
+    fi
+    return 0
+  fi
   mkdir -p "$(dirname "$dest")"
   if [ -e "$dest" ] && [ ! -L "$dest" ]; then
     log "Backing up $dest -> $dest.bak-$STAMP"
@@ -71,6 +80,84 @@ link() { # link SRC -> DEST, backing up any existing real file
   ln -sfn "$src" "$dest"
   echo "linked $dest -> $src"
 }
+link_shell_files() {
+  if [ "$MANAGED" -eq 1 ]; then
+    if [ -L "$HOME/.zshrc" ] && [ "$(readlink "$HOME/.zshrc")" = "$DOTS/zshrc" ]; then
+      ln -sfn "$DOTS/zshrc-managed" "$HOME/.zshrc"
+    else
+      link "$DOTS/zshrc-managed" "$HOME/.zshrc"
+    fi
+  else
+    link "$DOTS/zshrc" "$HOME/.zshrc"
+  fi
+  link "$DOTS/shortcuts.zsh"  "$HOME/.config/zsh/shortcuts.zsh"
+  link "$DOTS/zsh_plugins.txt" "$HOME/.zsh_plugins.txt"
+  link "$DOTS/completions/_shell-coach" "$HOME/.config/zsh/completions/_shell-coach"
+  link "$DIR/bin/shell-coach" "$HOME/.local/bin/shell-coach"
+  link "$DIR/bin/devtunnel"   "$HOME/.local/bin/devtunnel"
+  link "$DIR/bin/devtunnel-guard" "$HOME/.local/bin/devtunnel-guard"
+  link "$DIR/bin/setapp-sync" "$HOME/.local/bin/setapp-sync"
+  link "$DOTS/starship.toml"  "$HOME/.config/starship.toml"
+  link "$DOTS/ghostty-config" "$HOME/.config/ghostty/config"
+}
+
+# Keep the enterprise shell environment (proxy, CA and registry configuration).
+# Workbrew owns the underlying Homebrew prefix and authorizes package installs.
+if [ "$MANAGED" -eq 1 ]; then
+  brew_cmd="$(command -v brew || true)"
+  if [ -x /opt/workbrew/bin/brew ]; then brew_cmd=/opt/workbrew/bin/brew; fi
+  if [ -z "$brew_cmd" ]; then
+    echo "Managed setup needs a package manager supplied by your administrator (brew)." >&2
+    exit 1
+  fi
+  xcode-select -p >/dev/null || { echo "Install Xcode Command Line Tools through IT first." >&2; exit 1; }
+  managed_brewfile="${MAC_SETUP_MANAGED_BREWFILE:-$DIR/Brewfile}"
+  managed_apps="${MAC_SETUP_MANAGED_APPS:-$DIR/managed-apps.tsv}"
+  managed_skip="$HOME/.config/mac-setup/managed-skip.txt"
+  for file in "$managed_brewfile" "$managed_apps"; do
+    [ -r "$file" ] || { echo "Cannot read $file" >&2; exit 1; }
+  done
+  log "Installing the interactive shell tools"
+  failed=()
+  for package in starship antidote zoxide mise direnv fzf eza bat atuin; do
+    if [ -f "$managed_skip" ] && grep -Fxq "$package" "$managed_skip"; then continue; fi
+    "$brew_cmd" install --formula "$package" || failed+=("$package")
+  done
+  log "Configuring the interactive shell"
+  link_shell_files
+  log "Installing apps and developer tools from the Brewfile"
+  # Workbrew authorizes mutations through its wrapper. A bundle install can
+  # invoke git directly against the protected taps directory.
+  for kind in cask formula; do
+    packages="$("$brew_cmd" bundle list "--$kind" --file="$managed_brewfile")"
+    installed="$("$brew_cmd" list "--$kind" -1)"
+    # Give only read access to the manifest descriptor. Some Workbrew
+    # installers read stdin, which would otherwise consume later entries.
+    while IFS= read -r package <&3; do
+      [ -n "$package" ] || continue
+      if grep -Fxq "$package" <<< "$installed"; then continue; fi
+      if [ -f "$managed_skip" ] && grep -Fxq "$package" "$managed_skip"; then
+        echo "Skipping $package (listed in $managed_skip)"
+        continue
+      fi
+      app=""
+      if [ "$kind" = cask ]; then
+        app="$(awk -F '\t' -v token="$package" '$1 == token {print $2; exit}' "$managed_apps")"
+      fi
+      if [ -n "$app" ]; then
+        bash "$DIR/managed-app.sh" "$brew_cmd" "$package" "$app" || failed+=("$package")
+      else
+        "$brew_cmd" install "--$kind" "$package" || failed+=("$package")
+      fi
+    done 3<<< "$packages"
+  done
+  if [ "${#failed[@]}" -gt 0 ]; then
+    printf 'Workbrew could not install: %s\n' "${failed[@]}" >&2
+    exit 1
+  fi
+  exit 0
+fi
+
 paste_off() { { printf '\033[?2004l' > /dev/tty; } 2>/dev/null || true; }  # bracketed paste OFF (see cleanup)
 paste_on()  { { printf '\033[?2004h' > /dev/tty; } 2>/dev/null || true; }  # ...and back ON
 read_line() { # read_line VAR "prompt text" — paste-hardened `read`
@@ -286,16 +373,7 @@ brew cleanup || log "brew cleanup failed — disk space only, continuing"
 log "Linking dotfiles"
 link "$DOTS/zshenv"         "$HOME/.zshenv"
 link "$DOTS/zprofile"       "$HOME/.zprofile"
-link "$DOTS/zshrc"          "$HOME/.zshrc"
-link "$DOTS/shortcuts.zsh"  "$HOME/.config/zsh/shortcuts.zsh"
-link "$DOTS/zsh_plugins.txt" "$HOME/.zsh_plugins.txt"
-link "$DOTS/completions/_shell-coach" "$HOME/.config/zsh/completions/_shell-coach"
-link "$DIR/bin/shell-coach" "$HOME/.local/bin/shell-coach"
-link "$DIR/bin/devtunnel"   "$HOME/.local/bin/devtunnel"
-link "$DIR/bin/devtunnel-guard" "$HOME/.local/bin/devtunnel-guard"
-link "$DIR/bin/setapp-sync" "$HOME/.local/bin/setapp-sync"
-link "$DOTS/starship.toml"  "$HOME/.config/starship.toml"
-link "$DOTS/ghostty-config" "$HOME/.config/ghostty/config"
+link_shell_files
 link "$DOTS/gitconfig"      "$HOME/.gitconfig"
 
 # Silence the "Last login: … on ttys###" banner every new shell prints. An
